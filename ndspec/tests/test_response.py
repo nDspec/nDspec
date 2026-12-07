@@ -36,7 +36,19 @@ class TestResponse(object):
         assert hasattr(self.response, "chans"), "row missing in rmf file"
         assert hasattr(self.response, "resp_matrix"), "row missing in rmf file"
         assert hasattr(self.response, "specresp"), "row missing in rmf file"
+    
+    def test_dummy_response_constructor(self):
+        n = 50
+        energy = np.geomspace(0.1, 10, n + 1)
+        dummy = ResponseMatrix.dummy(energy)
+        
+        assert dummy.n_chans == n
+        assert dummy.n_energs == n
+        assert dummy.resp_matrix.shape == (n, n)
 
+        # Check that this is indeed an identity matrix:
+        assert np.allclose(dummy.resp_matrix.toarray(), np.eye(n)) == True
+    
     #compare the convolution with the nicer response to that in xspec 
     #skipped on the github CLI because we can't install 3gb worth of heasoft 
     #every time
