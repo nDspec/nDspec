@@ -132,6 +132,76 @@ class FitTimeAvgSpectrum(SimpleFit,EnergyDependentFit):
         self.response = None    
         pass
 
+    def _load_background(self, bounds_lo, bounds_hi, response, background):
+        bounds_bkg_lo, bounds_bkg_hi, bkg_counts, bkg_error, _, bkg_backsc = load_pha(background,response)
+        backfac = src_backsc/bkg_backsc
+        self.noise = self.response._rebin_sum(bkg_counts,
+                                              [bounds_bkg_lo, bounds_bkg_hi],
+                                              [bounds_lo, bounds_hi])
+        #for imaging instruments, this factor acconuts for cases when the 
+        #area of extracted spectra+backgrounds is different. 
+        self.noise_err = np.sqrt(self.noise)*backfac/self.exposure/self.ewidths
+        self.noise = self.noise*backfac/exposure/self.ewidths
+
+    def set_data_from_arrays(self, response: ResponseMatrix, energy: np.ndarray,
+                             counts: np.ndarray, error: np.ndarray,
+                             exposure:float = 1.0, background=None,
+                             src_backsc:float = 1.0):
+        """
+        This method can be used to set the data for the fit from arrays in
+        memory. It's intended for when data cannot be directly loaded by
+        nDspec, but the user is still able to represent the data as Python
+        arrays.
+
+        Parameters:
+        -----------
+        response: nDspec.ResponseMatrix
+            An instrument response (including both rmf and arf) loaded into a 
+            nDspec ResponseMatrix object.
+
+        energy: numpy.array(float)
+            The contiguous energy bins of the data. Must have length
+            `len(counts) + 1`.
+
+        counts: numpy.array(float)
+            The photon counts in each energy bin.
+
+        error: numpy.array(float)
+            The error on the photon counts in each energy bin.
+
+        background: str, default None 
+            a string pointing to the path of an X-ray spectrum background file, 
+            stored in a type 1 OGIP-formatted file. If not provided, the software 
+            assumes the data is either already background-subtracted, or that 
+            the user wants to ignore or model the background themselves. 
+
+        src_backsc: float, default 1.0
+            The source detector area size rescaling.
+        """
+        assert len(energy) == len(counts + 1)
+        assert len(error) == len(counts)
+
+        bounds_lo = energy[:-1]
+        bounds_hi = energy[1:]
+        self.response = response.rebin_channels(bounds_lo,bounds_hi) 
+        EnergyDependentFit.__init__(self)  
+
+        self.data = counts/exposure/self.ewidths
+        self.data_err = error/exposure/self.ewidths
+        self.exposure = exposure
+
+        if background:
+            self._load_background(
+                bounds_lo,
+                bounds_hi,
+                response,
+                background,
+                src_backsc
+            )
+
+        self._set_unmasked_data()
+        return 
+
     def set_data(self,response,data,background=None):
         """
         This method sets the data to be fitted, its error, and the  energy and 
@@ -168,16 +238,14 @@ class FitTimeAvgSpectrum(SimpleFit,EnergyDependentFit):
         self.data_err = error/exposure/self.ewidths
         self.exposure = exposure
         
-        if background is not None:
-            bounds_bkg_lo, bounds_bkg_hi, bkg_counts, bkg_error, _, bkg_backsc = load_pha(background,response)       
-            backfac = src_backsc/bkg_backsc
-            self.noise = self.response._rebin_sum(bkg_counts,
-                                                  [bounds_bkg_lo, bounds_bkg_hi],
-                                                  [bounds_lo, bounds_hi])
-            #for imaging instruments, this factor acconuts for cases when the 
-            #area of extracted spectra+backgrounds is different. 
-            self.noise_err = np.sqrt(self.noise)*backfac/exposure/self.ewidths
-            self.noise = self.noise*backfac/exposure/self.ewidths
+        if background:
+            self._load_background(
+                bounds_lo,
+                bounds_hi,
+                response,
+                background,
+                src_backsc
+            )
 
         self._set_unmasked_data()
         return 

@@ -134,6 +134,42 @@ class ResponseMatrix(nDspecOperator):
         #add check to also load the arf if provided
         pass
     
+    @staticmethod
+    def dummy(energy) -> "ResponseMatrix":
+        """
+        Returns a dummy response matrix with `n` energy bins and `n`
+        channels. 
+
+        This is supposed to be used for testing or for data that do not require
+        a real instrument response.
+        
+        Parameters:
+        -----------  
+        energy: numpy.array(float)
+            The energy grid edges for which to generate a dummy response matrix.
+            
+        Returns:
+        --------
+        resp: ResponseMatrix
+            The dummy response matrix itself.
+        """
+        resp = ResponseMatrix.__new__(ResponseMatrix)
+
+        n = len(energy) - 1
+        resp.energ_lo = resp.emin = energy[:-1]
+        resp.energ_hi = resp.emax = energy[1:]
+        resp.n_energs = resp.n_chans = n
+        resp.chans = np.arange(n)
+        
+        resp.resp_matrix = scipy.sparse.identity(n, format='csr')
+        resp.specresp = None
+        resp.has_arf = False
+        resp.exposure = 1.0
+        resp.mission = "dummy"
+        resp.instrument = "dummy"
+
+        return resp
+    
     def load_rmf(self,filepath):
         """
         This method loads either a rmf or rsp file (containing the 
